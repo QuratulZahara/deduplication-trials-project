@@ -59,7 +59,7 @@ deduplication-trials-project/
 ## Input File Requirements
 
 ### File Format
-All input files must be in **CSV format** (.csv)
+The general workflow accepts CSV and RIS files. The PREDIMED workflow accepts CSV files.
 
 ### Column Requirements
 Each CSV file should contain the following columns (minimum required):
@@ -70,44 +70,57 @@ Each CSV file should contain the following columns (minimum required):
 - `journal` - Journal name
 - Other relevant bibliographic fields
 
-### Required Filenames
-Place exactly **6 CSV files** in `data/raw/` with these exact names:
-1. **pubmed_main.csv** - Main trials from PubMed
-2. **pubmed_protocol.csv** - Protocols from PubMed
-3. **wos_main.csv** - Main trials from Web of Science
-4. **wos_protocol.csv** - Protocols from Web of Science
-5. **openalex_main.csv** - Main trials from OpenAlex
-6. **openalex_protocol.csv** - Protocols from OpenAlex
+### General workflow files
+Create a folder for each dataset under `data/raw/` (for example, `data/raw/Davis_2017/`). Add files whose names include a search-engine name (`pubmed`, `wos`/`wow`, or `openalex`) and `main` or `protocol`. Missing engine files are allowed; at least one readable input file is required.
+
+### PREDIMED workflow files
+The PREDIMED workflow expects folders named `PREDIMED_2013` and `PREDIMED_2018` by default. In each folder, use these filenames where available:
+- PubMed: `pubmed_main.csv`, `pubmed_protocol.csv`
+- Web of Science: `wos_main1.csv`, `wos_main2.csv`, `wos_main3.csv`, `wos_protocol.csv`
+- OpenAlex: `openalex_main.csv`, `openalex_protocol.csv`
+
+Missing individual files are reported and skipped. Each selected version must contain at least one readable input file.
 
 ---
 
 ## Running the Script
 
 ### Prerequisites
-- R installed with `synthesisr` package
-- Required packages: `synthesisr`, `dplyr`, `stringr`
+- R installed and available as `Rscript` in your terminal (or through RStudio)
+- General workflow packages: `dplyr`, `stringdist`
+- PREDIMED workflow packages: `synthesisr`, `dplyr`
 
 ### Installation of Required Packages (if not installed)
 ```r
-install.packages("synthesisr")
-install.packages("dplyr")
-install.packages("stringr")
+install.packages(c("dplyr", "stringdist", "synthesisr"))
 ```
 
-### Execution
-1. Open `scripts/deduplication_workflow.R` in RStudio.
-2. Update the trial name near the top of the script:
-   ```r
-   trial_name <- "Sofi_Dinu_2018"
-   ```
-   Replace `Sofi_Dinu_2018` with the folder name inside `data/raw/` for the trial you want to run.
-3. Save the script.
-4. In the RStudio console, run:
-   ```r
-   source("scripts/deduplication_workflow.R")
-   ```
-5. Watch the console output for completion messages.
-6. Find results in `outputs/[TrialName]/`.
+### General workflow
+Run from the project directory, providing the input folder name:
+
+```powershell
+Rscript scripts/deduplication_workflow.R --trial=Davis_2017
+```
+
+Alternatively, set `TRIAL_NAME` and run the script:
+
+```powershell
+$env:TRIAL_NAME = "Davis_2017"
+Rscript scripts/deduplication_workflow.R
+```
+
+The script also works when sourced from RStudio after setting `TRIAL_NAME` in the R session. Set `TITLE_THRESHOLD` to change the title-distance cutoff (default: `5`). Paths are resolved from the script/project location, so no working-directory edit is needed.
+
+### PREDIMED workflow
+Run the dedicated workflow with the default 2013 and 2018 folders:
+
+```powershell
+Rscript scripts/predimed_workflow.R
+```
+
+Set `PREDIMED_VERSIONS` to a comma-separated list of at least two version folders to compare a different set. The same `TITLE_THRESHOLD` setting applies.
+
+Both workflows write results beneath `outputs/`. The general workflow writes to `outputs/[TrialName]/`; the PREDIMED workflow writes per-version results and combined results to `outputs/PREDIMED/`.
 
 > Note: If a trial is missing one of the engine files (for example `openalex_main.csv`), the script still runs. It will use the available files for that engine and continue deduplication across all valid Phase 1 results.
 ---
@@ -118,7 +131,7 @@ install.packages("stringr")
 - **Step 1**: Load Main and Protocol datasets
 - **Step 2**: Combine both datasets
 - **Step 3**: Exact DOI matching deduplication
-- **Step 4**: String similarity matching (titles) with threshold = 5
+- **Step 4**: String similarity matching (titles) with configurable threshold (default = 5)
 - **Step 5**: Extract unique references
 - **Step 6**: Save intermediate result
 
@@ -142,9 +155,9 @@ install.packages("stringr")
 ## Output Files
 
 ### Phase 1 Intermediate Files
-- `outputs/Phase1_pubmed_deduplicated.csv`
-- `outputs/Phase1_wos_deduplicated.csv`
-- `outputs/Phase1_openalex_deduplicated.csv`
+- `outputs/[TrialName]/Phase1_pubmed_deduplicated.csv`
+- `outputs/[TrialName]/Phase1_wos_deduplicated.csv`
+- `outputs/[TrialName]/Phase1_openalex_deduplicated.csv`
 
 ### Final Output Files
 - **`FINAL_deduplicated_trials.csv`** - Final dataset in CSV format
@@ -152,59 +165,24 @@ install.packages("stringr")
 
 ---
 
-## Git / GitHub
+## GitHub / Zenodo
 
-### Track this project with Git
-A Git repository is already initialized in this project.
+The public source repository is [QuratulZahara/deduplication-trials-project](https://github.com/QuratulZahara/deduplication-trials-project). Versioned releases are archived on Zenodo; the current concept DOI is [10.5281/zenodo.24686739](https://doi.org/10.5281/zenodo.24686739). The first archived release is [V1.0.0](https://doi.org/10.5281/zenodo.24686740).
 
-### Recommended files to track
-- `scripts/deduplication_workflow.R`
-- `README.md`
-- `WORKFLOW_EXECUTION_LOG.md`
-- `SUMMARY.md`
-
-### Ignore generated outputs
-A `.gitignore` file is included to skip generated files in `outputs/`.
-
-### Push to GitHub
-If you want to push the project to GitHub, use these commands in PowerShell:
-```powershell
-cd c:\Users\hp\deduplication-trials-project
-git remote add origin https://github.com/QuratulZahara/deduplication-trials-project.git
-git branch -M main
-git push -u origin main
-```
-
-If you make changes later, use:
-```powershell
-git add .
-git commit -m "Describe your change"
-git push
-```
+For a future publication, commit and push the source changes, create a new GitHub release with a new version tag, and confirm the Zenodo GitHub integration archives that release. Cite the version-specific Zenodo DOI for reproducibility. Raw input data and generated outputs are excluded from the software release; publish them separately only when licensing and privacy allow.
 
 ---
 
 ## Manual Review (Optional)
 
-If you want to manually review potential duplicates during the deduplication process, you can modify the script to use the `review_duplicates()` function or `override_duplicates()` function for false positives.
-
-Example:
-```r
-# Create a data frame grouping potential duplicates
-manual_checks <- review_duplicates(deduplicated_doi$title, duplicates_string)
-
-# View with truncated titles
-manual_checks %>%
-  mutate(title = str_trunc(title, 125)) %>%
-  print()
-```
+Review the generated CSV and RIS files before using them. Title similarity is a candidate-matching step, and the general workflow also requires matching author/year or journal/year metadata before removing a title match. Adjust `TITLE_THRESHOLD` if a stricter or looser title-distance cutoff is appropriate.
 
 ---
 
 ## Next Steps
 
-1. **Place your 6 CSV files** in `data/raw/` folder with the exact filenames listed above
-2. **Run the R script** from `scripts/deduplication_workflow.R`
+1. **Place input files** in a dataset folder under `data/raw/`
+2. **Run the appropriate workflow** from the project directory
 3. **Check the outputs** in the `outputs/` folder
 4. **Import the final .ris file** into Rayyan (https://new.rayyan.ai/) if needed
 
@@ -212,9 +190,12 @@ manual_checks %>%
 
 ## Troubleshooting
 
-### "File not found" error
-- Verify all 6 CSV files are in `data/raw/` with exact names
-- Check file paths use forward slashes or escaped backslashes
+### "Input directory does not exist" error
+- Check that the selected dataset folder exists under `data/raw/`
+- Pass its exact folder name with `--trial=NAME` or set `TRIAL_NAME`
+
+### "Could not locate the project root" error
+- Run the script from inside the project directory, or invoke it using its full file path
 
 ### Missing columns error
 - Ensure your CSV files contain at least `title` column
@@ -227,7 +208,6 @@ manual_checks %>%
 
 ## Questions or Modifications?
 If you need to adjust deduplication parameters (e.g., string similarity threshold), edit the script values:
-- `threshold = 5` (string similarity; lower = stricter)
+- Set `TITLE_THRESHOLD` in the environment (lower = stricter; default = `5`)
 - `match_by = "doi"` (change matching field)
 - `method = "string_osa"` (different string distance algorithms available)
-

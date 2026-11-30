@@ -1,6 +1,6 @@
 ############################################################
 # Script name: PREDIMED Special Deduplication Workflow
-# Purpose: Special workflow for PREDIMED trial (2013 & 2018 versions)
+# Purpose: Special workflow for selected PREDIMED dataset versions
 #          - Handles WOS multiple main files (main1, main2, main3)
 #          - Processes each version separately
 #          - Final cross-version deduplication
@@ -11,16 +11,54 @@
 # 1. Setup Environment
 # ----------------------------------------------------------
 
-# Clear all existing variables from the R environment
-rm(list = ls())
+resolve_project_root <- function() {
+  candidates <- character()
+
+  file_arg <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+  if (length(file_arg) > 0) {
+    script_path <- sub("^--file=", "", file_arg[[1]])
+    candidates <- c(candidates, dirname(dirname(script_path)))
+  }
+
+  source_files <- vapply(sys.frames(), function(frame) {
+    if (is.null(frame$ofile)) "" else as.character(frame$ofile[[1]])
+  }, character(1))
+  source_files <- source_files[nzchar(source_files)]
+  if (length(source_files) > 0) {
+    candidates <- c(candidates, dirname(dirname(tail(source_files, 1))))
+  }
+  candidates <- c(candidates, getwd())
+
+  for (candidate in unique(candidates)) {
+    current <- normalizePath(candidate, winslash = "/", mustWork = FALSE)
+    repeat {
+      if (dir.exists(file.path(current, "scripts")) &&
+          dir.exists(file.path(current, "data", "raw"))) {
+        return(current)
+      }
+      parent <- dirname(current)
+      if (identical(parent, current)) break
+      current <- parent
+    }
+  }
+
+  stop("Could not locate the project root. Run this script from within the project or by its file path.")
+}
+
+project_root <- resolve_project_root()
 
 # Load required packages
-library(synthesisr)  # for reference import, matching, deduplication
-library(dplyr)       # for data manipulation
-library(stringr)     # for string operations
-
-# Set working directory
-setwd("c:\\Users\\hp\\deduplication-trials-project")
+required_pkgs <- c("synthesisr", "dplyr")
+missing_pkgs <- required_pkgs[!required_pkgs %in% rownames(installed.packages())]
+if (length(missing_pkgs) > 0) {
+  stop(
+    "Missing required R package(s): ", paste(missing_pkgs, collapse = ", "),
+    ". Install them with install.packages(c(",
+    paste(sprintf('"%s"', missing_pkgs), collapse = ", "), "))."
+  )
+}
+library(synthesisr)
+library(dplyr)
 
 # Define RIS writer function globally
 write_ris_rayyan <- function(df, filepath) {
@@ -70,8 +108,28 @@ write_ris_rayyan <- function(df, filepath) {
 # 2. Define PREDIMED Trial Versions and Search Engines
 # ----------------------------------------------------------
 
-# Define the two PREDIMED versions
-predimed_versions <- c("PREDIMED_2013", "PREDIMED_2018")
+# Set PREDIMED_VERSIONS to a comma-separated list to process selected versions.
+predimed_versions <- trimws(strsplit(
+  Sys.getenv("PREDIMED_VERSIONS", "PREDIMED_2013,PREDIMED_2018"),
+  ",",
+  fixed = TRUE
+)[[1]])
+if (length(predimed_versions) < 2 ||
+    any(!grepl("^[[:alnum:]_.-]+$", predimed_versions)) ||
+    anyDuplicated(predimed_versions)) {
+  stop("PREDIMED_VERSIONS must contain at least two valid folder names separated by commas.")
+}
+missing_versions <- predimed_versions[
+  !dir.exists(file.path(project_root, "data", "raw", predimed_versions))
+]
+if (length(missing_versions) > 0) {
+  stop("Missing input folder(s): ", paste(missing_versions, collapse = ", "))
+}
+
+title_threshold <- as.numeric(Sys.getenv("TITLE_THRESHOLD", "5"))
+if (length(title_threshold) != 1 || is.na(title_threshold) || title_threshold < 0) {
+  stop("TITLE_THRESHOLD must be a non-negative number.")
+}
 
 # Define search engines with special handling for WOS multiple files
 search_engines <- list(
@@ -115,7 +173,7 @@ process_predimed_version <- function(version_name) {
 
     # Check for presence of each file
     for (file in expected_files) {
-      file_path <- file.path("data/raw", version_name, file)
+      file_path <- file.path(project_root, "data", "raw", version_name, file)
       if (file.exists(file_path)) {
         existing_files <- c(existing_files, file_path)
       } else {
@@ -135,7 +193,7 @@ process_predimed_version <- function(version_name) {
     })
 
     # Combine datasets and normalize column names to lowercase
-    combined_data <- do.call(rbind, data_list)
+    combined_data <- dplyr::bind_rows(data_list)
     names(combined_data) <- tolower(names(combined_data))
     cat("Combined:", nrow(combined_data), "references\n")
 
@@ -155,7 +213,7 @@ process_predimed_version <- function(version_name) {
       method = "string_osa",
       to_lower = TRUE,
       rm_punctuation = TRUE,
-      threshold = 5
+      threshold = title_threshold
     )
 
     # Extract unique references
@@ -182,7 +240,7 @@ process_predimed_version <- function(version_name) {
     phase1_results[[engine]] <- deduplicated_final
 
     # Save intermediate result
-    output_dir <- file.path("outputs", version_name)
+    output_dir <- file.path(project_root, "outputs", version_name)
     if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
 
     write.csv(
@@ -201,7 +259,13 @@ process_predimed_version <- function(version_name) {
 
   # Combine all Phase 1 results
   cat("Combining Phase 1 results from all search engines...\n")
-  all_data <- do.call(rbind, phase1_results)
+  if (length(phase1_results) == 0) {
+    stop("No readable input files were found for ", version_name, ".")
+  }
+  all_data <- dplyr::bind_rows(phase1_results)
+  if (nrow(all_data) == 0) {
+    stop("No records were available for deduplication in ", version_name, ".")
+  }
   phase2_input <- nrow(all_data)
   cat("Combined dataset size:", phase2_input, "references\n\n")
 
@@ -222,7 +286,7 @@ process_predimed_version <- function(version_name) {
     method = "string_osa",
     to_lower = TRUE,
     rm_punctuation = TRUE,
-    threshold = 5
+    threshold = title_threshold
   )
 
   # Extract unique references
@@ -238,7 +302,7 @@ process_predimed_version <- function(version_name) {
   cat("→ Final unique references:", phase2_final, "\n")
 
   # Save Final Results for this version
-  output_dir <- file.path("outputs", version_name)
+  output_dir <- file.path(project_root, "outputs", version_name)
   if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
 
   # Save as CSV
@@ -248,6 +312,7 @@ process_predimed_version <- function(version_name) {
 
   # Save as RIS (Rayyan-compatible manual writer)
   ris_file <- file.path(output_dir, "FINAL_deduplicated_trials.ris")
+  write_ris_rayyan(final_deduplicated, ris_file)
 
   cat("✓ RIS file saved:", ris_file, "\n")
 
@@ -346,12 +411,15 @@ for (version in predimed_versions) {
 # ----------------------------------------------------------
 
 cat(paste0("\n", strrep("=", 80), "\n"))
-cat("PHASE 3: CROSS-VERSION DEDUPLICATION (PREDIMED 2013 + 2018)\n")
+cat("PHASE 3: CROSS-VERSION DEDUPLICATION\n")
 cat(paste0(strrep("=", 80), "\n\n"))
 
 # Combine final results from both versions
-cat("Combining final deduplicated results from PREDIMED_2013 and PREDIMED_2018...\n")
-all_versions_data <- do.call(rbind, version_results)
+cat("Combining final deduplicated results from", paste(predimed_versions, collapse = " and "), "...\n")
+all_versions_data <- dplyr::bind_rows(version_results)
+if (nrow(all_versions_data) == 0) {
+  stop("No records were available for cross-version deduplication.")
+}
 phase3_input <- nrow(all_versions_data)
 cat("Combined dataset size:", phase3_input, "references\n\n")
 
@@ -372,7 +440,7 @@ duplicates_phase3 <- find_duplicates(
   method = "string_osa",
   to_lower = TRUE,
   rm_punctuation = TRUE,
-  threshold = 5
+  threshold = title_threshold
 )
 
 # Extract unique references
@@ -394,7 +462,7 @@ cat("→ Final unique references across PREDIMED versions:", phase3_final, "\n")
 cat("\nSAVING FINAL COMBINED PREDIMED RESULTS\n")
 cat(paste0(strrep("=", 50), "\n\n"))
 
-output_dir <- file.path("outputs", "PREDIMED")
+output_dir <- file.path(project_root, "outputs", "PREDIMED")
 if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
 
 # Save as CSV
@@ -411,7 +479,7 @@ cat("✓ Combined RIS file saved:", ris_file, "\n")
 summary_file <- file.path(output_dir, "SUMMARY.md")
 
 summary_content <- c(
-  "# PREDIMED Combined Deduplication Summary (2013 + 2018)",
+  paste0("# PREDIMED Combined Deduplication Summary (", paste(names(version_results), collapse = " + "), ")"),
   "",
   paste0("**Generated:** ", Sys.Date()),
   "**Workflow:** PREDIMED Special Cross-Version Deduplication",
@@ -422,8 +490,7 @@ summary_content <- c(
   "",
   "| Version | Final References |",
   "|---|---|",
-  paste0("| PREDIMED_2013 | ", nrow(version_results[["PREDIMED_2013"]]), " |"),
-  paste0("| PREDIMED_2018 | ", nrow(version_results[["PREDIMED_2018"]]), " |"),
+  paste0("| ", names(version_results), " | ", vapply(version_results, nrow, integer(1)), " |"),
   "",
   "---",
   "",
@@ -444,7 +511,7 @@ summary_content <- c(
   paste0("- **Final Unique References:** ", phase3_final),
   paste0("- **Total Duplicates Identified:** ", (phase3_input - phase3_final)),
   paste0("- **Deduplication Efficiency:** ",
-         round(100 * (phase3_input - phase3_final) / phase3_input, 1), "%"),
+         if (phase3_input > 0) paste0(round(100 * (phase3_input - phase3_final) / phase3_input, 1), "%") else "0%"),
   "",
   "---",
   "",
@@ -455,8 +522,7 @@ summary_content <- c(
   "",
   "## Version-Specific Outputs",
   "",
-  "- `outputs/PREDIMED_2013/` - Individual 2013 version results",
-  "- `outputs/PREDIMED_2018/` - Individual 2018 version results"
+  paste0("- `outputs/", names(version_results), "/` - Individual version results")
 )
 
 # Write summary file
@@ -469,5 +535,4 @@ cat(paste0(strrep("=", 80), "\n"))
 
 # ----------------------------------------------------------
 # END OF SCRIPT
-# ----------------------------------------------------------</content>
-<parameter name="filePath">c:\Users\hp\deduplication-trials-project\scripts\predimed_workflow.R
+# ----------------------------------------------------------

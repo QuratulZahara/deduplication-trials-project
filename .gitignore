@@ -1,6 +1,9 @@
 # Ignore generated outputs
 outputs/
 
+# Raw input datasets are local source material and are not part of the software release
+data/raw/
+
 # RStudio temporary and session files
 .Rproj.user/
 .Rhistory
