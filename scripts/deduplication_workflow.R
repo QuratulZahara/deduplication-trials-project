@@ -254,21 +254,24 @@ dedup_by_doi <- function(df) {
     lines <- character()
     for (i in seq_len(nrow(df))) {
       row <- df[i, ]
+      field <- function(name) {
+        if (name %in% names(row)) sanitize(row[[name]]) else ""
+      }
       lines <- c(lines, "TY  - JOUR")
-      au <- sanitize(row$author)
+      au <- field("author")
       if (nzchar(au)) {
         au_parts <- unlist(strsplit(au, ";\\s*")); au_parts <- trimws(au_parts[au_parts != ""])
         if (length(au_parts) > 0) lines <- c(lines, paste0("AU  - ", au_parts))
       }
-      ti <- sanitize(row$title); if (nzchar(ti)) lines <- c(lines, paste0("TI  - ", ti))
-      jo <- sanitize(row$publication.title); if (nzchar(jo)) lines <- c(lines, paste0("JO  - ", jo))
-      py <- sanitize(row$publication.year); if (nzchar(py)) lines <- c(lines, paste0("PY  - ", py))
-      vl <- sanitize(row$volume); if (nzchar(vl)) lines <- c(lines, paste0("VL  - ", vl))
-      is <- sanitize(row$issue); if (nzchar(is)) lines <- c(lines, paste0("IS  - ", is))
-      pg <- sanitize(row$pages); if (nzchar(pg)) lines <- c(lines, paste0("SP  - ", pg))
-      ab <- sanitize(row$abstract.note); if (nzchar(ab)) lines <- c(lines, paste0("AB  - ", ab))
-      doi <- sanitize(row$doi); if (nzchar(doi)) lines <- c(lines, paste0("DO  - ", doi))
-      ur <- sanitize(row$url); if (nzchar(ur)) lines <- c(lines, paste0("UR  - ", ur))
+      ti <- field("title"); if (nzchar(ti)) lines <- c(lines, paste0("TI  - ", ti))
+      jo <- field("publication.title"); if (nzchar(jo)) lines <- c(lines, paste0("JO  - ", jo))
+      py <- field("publication.year"); if (nzchar(py)) lines <- c(lines, paste0("PY  - ", py))
+      vl <- field("volume"); if (nzchar(vl)) lines <- c(lines, paste0("VL  - ", vl))
+      is <- field("issue"); if (nzchar(is)) lines <- c(lines, paste0("IS  - ", is))
+      pg <- field("pages"); if (nzchar(pg)) lines <- c(lines, paste0("SP  - ", pg))
+      ab <- field("abstract.note"); if (nzchar(ab)) lines <- c(lines, paste0("AB  - ", ab))
+      doi <- field("doi"); if (nzchar(doi)) lines <- c(lines, paste0("DO  - ", doi))
+      ur <- field("url"); if (nzchar(ur)) lines <- c(lines, paste0("UR  - ", ur))
       lines <- c(lines, "ER  - ", "")
     }
     writeLines(as.character(lines), filepath, useBytes = TRUE)

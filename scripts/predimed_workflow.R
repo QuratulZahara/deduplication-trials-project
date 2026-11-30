@@ -72,8 +72,11 @@ write_ris_rayyan <- function(df, filepath) {
   lines <- c()
   for (i in seq_len(nrow(df))) {
     row <- df[i, ]
+    field <- function(name) {
+      if (name %in% names(row)) sanitize(row[[name]]) else ""
+    }
     lines <- c(lines, "TY  - JOUR")
-    au <- sanitize(row$author)
+    au <- field("author")
     if (nzchar(au)) {
       au_parts <- unlist(strsplit(au, ";\\s*"))
       au_parts <- trimws(au_parts[au_parts != ""])
@@ -81,23 +84,23 @@ write_ris_rayyan <- function(df, filepath) {
         lines <- c(lines, paste0("AU  - ", au_parts))
       }
     }
-    ti <- sanitize(row$title)
+    ti <- field("title")
     if (nzchar(ti)) lines <- c(lines, paste0("TI  - ", ti))
-    jo <- sanitize(row$publication.title)
+    jo <- field("publication.title")
     if (nzchar(jo)) lines <- c(lines, paste0("JO  - ", jo))
-    py <- sanitize(row$publication.year)
+    py <- field("publication.year")
     if (nzchar(py)) lines <- c(lines, paste0("PY  - ", py))
-    vl <- sanitize(row$volume)
+    vl <- field("volume")
     if (nzchar(vl)) lines <- c(lines, paste0("VL  - ", vl))
-    is <- sanitize(row$issue)
+    is <- field("issue")
     if (nzchar(is)) lines <- c(lines, paste0("IS  - ", is))
-    pg <- sanitize(row$pages)
+    pg <- field("pages")
     if (nzchar(pg)) lines <- c(lines, paste0("SP  - ", pg))
-    ab <- sanitize(row$abstract.note)
+    ab <- field("abstract.note")
     if (nzchar(ab)) lines <- c(lines, paste0("AB  - ", ab))
-    doi <- sanitize(row$doi)
+    doi <- field("doi")
     if (nzchar(doi)) lines <- c(lines, paste0("DO  - ", doi))
-    ur <- sanitize(row$url)
+    ur <- field("url")
     if (nzchar(ur)) lines <- c(lines, paste0("UR  - ", ur))
     lines <- c(lines, "ER  - ", "")
   }
@@ -188,7 +191,7 @@ process_predimed_version <- function(version_name) {
 
     # Read available files
     data_list <- lapply(existing_files, function(f) {
-      df <- read.csv(f, stringsAsFactors = FALSE)
+      df <- read.csv(f, stringsAsFactors = FALSE, colClasses = "character")
       df
     })
 
