@@ -171,6 +171,10 @@ The public source repository is [QuratulZahara/deduplication-trials-project](htt
 
 For a future publication, commit and push the source changes, create a new GitHub release with a new version tag, and confirm the Zenodo GitHub integration archives that release. Cite the version-specific Zenodo DOI for reproducibility. Raw input data and generated outputs are excluded from the software release; publish them separately only when licensing and privacy allow.
 
+## License
+
+The source code and project documentation in this repository are licensed under the [MIT License](./LICENSE). This license does not grant rights to raw input datasets or generated outputs; check their respective sources and terms before reusing or redistributing them. Existing Zenodo records retain the license stated in each record; a new release is needed for Zenodo to archive this MIT license.
+
 ---
 
 ## Manual Review (Optional)
